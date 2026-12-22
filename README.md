@@ -102,7 +102,7 @@ def live_run():
 
 The log goes to `audit.jsonl` and the plan goes to `reviewed_plan.json`, in the folder where you start the agent. The method, step by step, is in [docs/guardrails.md](docs/guardrails.md).
 
-To run the tests: `python -m unittest discover tests`
+To run the tests: `python -m unittest discover tests`. They pass on Windows and on Linux. I have not run them on macOS.
 
 ## What it does not do
 

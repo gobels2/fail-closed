@@ -102,7 +102,7 @@ def live_run():
 
 O registro fica em `audit.jsonl` e o plano fica em `reviewed_plan.json`, na pasta em que você inicia o agente. O método, passo a passo, está em [docs/guardrails.md](docs/guardrails.md) (em inglês).
 
-Para rodar os testes: `python -m unittest discover tests`
+Para rodar os testes: `python -m unittest discover tests`. Eles passam no Windows e no Linux. Eu não rodei no macOS.
 
 ## O que ele não faz
 
