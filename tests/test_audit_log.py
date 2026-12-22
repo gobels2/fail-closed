@@ -179,6 +179,29 @@ class AuditLogTest(unittest.TestCase):
         after = self.log.pending()
         self.assertEqual([(r["type"], r["id"]) for r in after], [("torn", before[0]["id"])])
 
+    def test_a_failure_while_a_cut_line_is_closed_loses_nothing(self):
+        self.log.intent("set_price", product="P-01")
+        self.path.write_bytes(self.path.read_bytes()[:-2])
+        damaged, before = self.path.read_bytes(), self.log.pending()
+        real_to_line = audit_log._to_line
+
+        def to_line(record):
+            if record["type"] == "torn":
+                raise OSError("power cut")
+            return real_to_line(record)
+
+        for name, failure in (("_to_line", mock.patch.object(audit_log, "_to_line", to_line)),
+                              ("fsync", mock.patch.object(audit_log.os, "fsync", side_effect=OSError("full"))),
+                              ("replace", mock.patch.object(audit_log.os, "replace", side_effect=OSError("held")))):
+            with self.subTest(failure=name):
+                with failure, self.assertRaises(OSError):
+                    self.log.intent("set_price", product="P-02")
+                self.assertEqual(self.log.pending(), before)
+                self.assertEqual(self.path.read_bytes(), damaged)
+
+        self.log.intent("set_price", product="P-03")        # the next write repairs the log
+        self.assertEqual([r["type"] for r in self.log.pending()], ["torn", "intent"])
+
     def test_a_person_can_settle_a_cut_line(self):
         self.add_raw(b'{"type": "intent", "id": "ab')
         cut = self.log.pending()[0]

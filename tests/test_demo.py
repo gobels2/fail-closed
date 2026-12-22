@@ -84,12 +84,18 @@ class AgentTest(unittest.TestCase):
         agent.make_plan(self.folder)
         self.assertEqual(agent.apply_plan(self.folder, say=lambda line: None), 1)
 
-    def test_a_log_line_that_was_cut_stops_the_next_run(self):
+    def test_an_unfinished_log_stops_the_next_run_and_says_what_is_open(self):
         agent.make_plan(self.folder)
         (self.folder / "SWITCH").write_text("live")
-        (self.folder / "audit.jsonl").write_bytes(b'{"type": "intent", "id": "ab')
-        with self.assertRaisesRegex(agent.Stopped, "1 log line that was cut"):
-            agent.apply_plan(self.folder, say=lambda line: None)
+        intent = b'{"type": "intent", "id": "%d", "action": "set_price"}\n'
+        cut = b'{"type": "intent", "id": "ab'
+        for log, found in ((intent % 1, "1 pending intent."), (intent % 1 + intent % 2, "2 pending intents."),
+                           (cut, "1 cut log line."), (intent % 1 + cut, "1 pending intent and 1 cut log line.")):
+            with self.subTest(found=found):
+                (self.folder / "audit.jsonl").write_bytes(log)
+                with self.assertRaises(agent.Stopped) as caught:
+                    agent.apply_plan(self.folder, say=lambda line: None)
+                self.assertTrue(str(caught.exception).startswith(found), str(caught.exception))
 
     def test_switch_removed_during_the_run_stops_the_next_change(self):
         agent.make_plan(self.folder)

@@ -92,7 +92,8 @@ class MirrorGuardTest(unittest.TestCase):
 
     def test_start_that_does_not_exist_counts_as_a_mirror(self):
         self.assertFalse(is_mirror(self.main))
-        for start in (self.base / "mian", self.main / "src" / "jbos", f"{self.base}/%USERPROFILE%/main", ""):
+        for start in (self.base / "mian", self.main / "src" / "jbos", f"{self.base}/%USERPROFILE%/main",
+                      "", " ", " \t\n", Path(" ")):
             with self.subTest(start=str(start)):
                 self.assertTrue(is_mirror(start))
 

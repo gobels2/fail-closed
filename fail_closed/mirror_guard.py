@@ -34,7 +34,7 @@ def _why_mirror(start, marker: str) -> str | None:
     starts = [os.getcwd(), os.path.dirname(os.path.abspath(__file__))] if start is None else [start]
     for place in starts:
         try:
-            if place == "":
+            if not str(place).strip():              # Windows reads " " as the working folder
                 raise ValueError("the start is empty")
             why = _check(Path(place).resolve(), marker)
         except (OSError, ValueError) as error:

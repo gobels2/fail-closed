@@ -39,7 +39,8 @@ def apply_plan(folder, write=None, say=print) -> int:
     log = AuditLog(folder / "audit.jsonl")
     if waiting := log.pending():
         cut = sum(record["type"] == "torn" for record in waiting)
-        found = f"{len(waiting) - cut} pending intent" + (f" and {cut} log line that was cut" if cut else "")
+        found = " and ".join(f"{count} {name}{'s' if count > 1 else ''}" for count, name in
+                             ((len(waiting) - cut, "pending intent"), (cut, "cut log line")) if count)
         raise Stopped(f"{found}. The last run did not say how it ended")
 
     plan = compute_plan(folder)

@@ -10,6 +10,7 @@ cut can hide an intent, so pending() lists it too, with the type "torn".
 import hashlib
 import json
 import os
+import shutil
 import time
 import uuid
 from contextlib import contextmanager
@@ -80,8 +81,10 @@ class AuditLog:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with _one_writer(self.path):
             is_new = not self.path.exists()
-            with open(self.path, "a+b") as handle:
-                handle.write(_close_torn_line(handle) + line)
+            if not is_new:
+                _close_torn_line(self.path)
+            with open(self.path, "ab") as handle:
+                handle.write(line)
                 handle.flush()
                 os.fsync(handle.fileno())
             if is_new:
@@ -140,24 +143,35 @@ def _to_record(line: bytes) -> dict | None:
     return record if isinstance(record, dict) else None
 
 
-def _close_torn_line(handle) -> bytes:
-    """What to write before the next line, so that a line cut by a crash does not spoil the log.
+def _close_torn_line(path: Path) -> None:
+    """End a last line that a crash cut, so that the next line does not join it.
 
-    The cut text moves into a "torn" record. Nothing is lost, and each line is a JSON object again.
+    The cut text moves into a "torn" record. The repaired log is complete on disk in a second file before
+    it takes the place of the old one, so a failure at any step leaves the old log as it was.
     """
-    if handle.seek(0, os.SEEK_END) == 0:
-        return b""
-    handle.seek(-1, os.SEEK_END)
-    if handle.read(1) == b"\n":
-        return b""
-    handle.seek(0)
-    data = handle.read()
+    path = Path(os.path.realpath(path))             # replace the log itself, not a link to it
+    with open(path, "rb") as handle:
+        if handle.seek(0, os.SEEK_END) == 0:
+            return
+        handle.seek(-1, os.SEEK_END)
+        if handle.read(1) == b"\n":
+            return
+        handle.seek(0)
+        data = handle.read()
     start = data.rfind(b"\n") + 1
     tail = data[start:]
     if _to_record(tail) is not None:                # only the newline is missing
-        return b"\n"
-    handle.truncate(start)
-    return _to_line({**_torn_record(start, tail), "at": _now()})
+        repaired = data + b"\n"
+    else:
+        repaired = data[:start] + _to_line({**_torn_record(start, tail), "at": _now()})
+    draft = Path(f"{path}.tmp")
+    with open(draft, "wb") as handle:
+        handle.write(repaired)
+        handle.flush()
+        os.fsync(handle.fileno())
+    shutil.copymode(path, draft)
+    os.replace(draft, path)
+    _sync_folder(path.parent)
 
 
 @contextmanager

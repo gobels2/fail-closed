@@ -136,6 +136,7 @@ Para rodar os testes: `python -m unittest discover tests`. Eles passam no Window
 - Ele não percebe que um registro foi apagado, foi cortado para 0 bytes ou perdeu as últimas linhas completas. O registro fica parecendo um registro mais curto. Guarde uma cópia em outro lugar.
 - Ele não mantém o registro curto. Cada `outcome()` lê o registro inteiro, então o custo cresce com ele. Comece um arquivo de registro novo a cada execução ou a cada dia, mas só quando o `pending()` do antigo estiver vazio. Um registro novo não conhece as intenções abertas do antigo.
 - Ele não vê como cópia um repositório git separado dentro de uma cópia marcada, nem uma pasta que um link ou uma junção leva para fora dela. Coloque um arquivo `MIRROR` lá também.
+- Ele não roda em um projeto sem `.git` quando uma pasta acima do projeto não pode ser listada. A trava de cópia olha todas as pastas até a raiz, e nesse caso recusa sempre.
 - Ele não segue um worktree quando a pasta do git da cópia principal tem outro nome que não `.git`. Coloque um arquivo `MIRROR` nesse worktree também.
 
 ## Como funciona

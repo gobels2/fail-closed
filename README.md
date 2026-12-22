@@ -136,6 +136,7 @@ To run the tests: `python -m unittest discover tests`. They pass on Windows with
 - It does not see that a log was deleted, was cut to 0 bytes, or lost its last complete lines. The log then looks like a shorter log. Keep a copy of it in another place.
 - It does not keep the log short. Each `outcome()` reads the whole log, so the cost grows with it. Start a new log file for each run or each day, but only when `pending()` of the old log is empty. A new log does not know the open intents of the old one.
 - It does not see a separate git repository inside a mirror as a mirror, or a folder that a link or a junction takes out of the mirror. Put a `MIRROR` file there too.
+- It does not run in a project with no `.git` when a folder above the project cannot be listed. The mirror guard then looks at every folder up to the root, and it refuses each time.
 - It does not follow a worktree when the git folder of the main checkout has another name than `.git`. Put a `MIRROR` file in that worktree too.
 
 ## How it works
