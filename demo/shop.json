@@ -1,0 +1,12 @@
+[
+  {"id": "P-01", "name": "Chair Model A", "price": 139.0},
+  {"id": "P-02", "name": "Chair Model B", "price": 178.0},
+  {"id": "P-03", "name": "Desk Model A", "price": 260.0},
+  {"id": "P-04", "name": "Desk Model B", "price": 340.0},
+  {"id": "P-05", "name": "Shelf Model A", "price": 96.0},
+  {"id": "P-06", "name": "Shelf Model B", "price": 118.0},
+  {"id": "P-07", "name": "Lamp Model A", "price": 48.0},
+  {"id": "P-08", "name": "Lamp Model B", "price": 64.0},
+  {"id": "P-09", "name": "Rug Model A", "price": 84.0},
+  {"id": "P-10", "name": "Rug Model B", "price": 110.0}
+]

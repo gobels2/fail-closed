@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "fail-closed"
+version = "0.1.0"
+description = "Five guards for agents that act with no click: an off switch, a log, a plan gate, a circuit breaker and a mirror guard."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { file = "LICENSE" }
+authors = [{ name = "Leo Göbel" }]
+dependencies = []
+
+[project.urls]
+Homepage = "https://github.com/gobels2/fail-closed"
+
+[tool.setuptools]
+packages = ["fail_closed"]
