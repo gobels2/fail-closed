@@ -16,7 +16,7 @@ Python 3.10 ou mais novo. Sem dependência. Sem rede. Sem conta.
 
 ## Por que isso existe
 
-Um agente que muda preços pode errar a qualquer hora, e não tem ninguém ali para clicar em "cancelar". Minha regra é: "A IA não decide. Quem decide é a regra. Nada vai ao ar sem um limite, um registro e um botão de desligar."
+Um agente que muda preços pode errar a qualquer hora, e não tem ninguém ali para clicar em "cancelar". Minha regra é: "A IA não decide. A regra decide. Nada entra no ar sem limite, registro e botão de desligar."
 
 Estas são as travas que eu uso em agentes que mudam preços. Eu escrevi tudo de novo como uma biblioteca pequena. É para quem cria agentes e quer que eles parem na dúvida.
 
