@@ -3,7 +3,7 @@
 One cost with a missing decimal point moves one price too far. A broken import moves too many prices
 at once. The breaker has one limit for each. It never drops the bad row and applies the rest.
 """
-from decimal import Decimal, InvalidOperation
+from decimal import Context, Decimal, InvalidOperation, localcontext
 from numbers import Real
 
 
@@ -28,6 +28,13 @@ def check_moves(changes: list[dict], *, max_move_pct: float, max_changed_share: 
     Pass every row that the run looked at, the rows that stay equal too. They are the base of the share.
     An old or a new value that is missing, zero, negative or not a number trips the breaker.
     """
+    with localcontext(Context(prec=50)):             # the caller's own precision could round a move down
+        reasons = _reasons(changes, max_move_pct, max_changed_share, old_key, new_key)
+    if reasons:
+        raise CircuitBreakerTripped(reasons)
+
+
+def _reasons(changes, max_move_pct, max_changed_share, old_key, new_key) -> list[str]:
     move_limit, share_limit = _number(max_move_pct), _number(max_changed_share)
     if move_limit is None or move_limit < 0:
         raise ValueError(f"max_move_pct must be a number from 0 up, not {max_move_pct!r}")
@@ -48,8 +55,7 @@ def check_moves(changes: list[dict], *, max_move_pct: float, max_changed_share: 
         changed += old != new or old is None
     if changed > share_limit * total:
         reasons.append(f"{changed} of {total} rows change, over the limit of {share_limit * 100:.0f}%")
-    if reasons:
-        raise CircuitBreakerTripped(reasons)
+    return reasons
 
 
 def _number(value) -> Decimal | None:

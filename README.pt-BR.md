@@ -36,11 +36,15 @@ python demo/run_demo.py
 
 Deu certo quando a janela mostra seis cenas (em inglês), e cada cena termina com o número de preços que mudaram. No macOS e no Linux, escreva `python3` no lugar de `python`.
 
-Depois copie a pasta `fail_closed` para dentro do seu projeto. A instalação é só isso:
+Depois copie a pasta `fail_closed` para dentro do seu projeto. Nas duas linhas, troque `~/my-project` pela pasta do seu projeto. Essa pasta precisa existir antes de você começar.
 
 ```
-cp -r fail_closed ~/my-project/
+cp -r fail_closed ~/my-project
+cd ~/my-project
+python -c "import fail_closed; print(fail_closed.__file__)"
 ```
+
+Deu certo quando a última linha mostra um caminho que termina com `fail_closed` e `__init__.py`, dentro do seu projeto. Se aparecer `ModuleNotFoundError`, a pasta do projeto não existia ou tem outro nome.
 
 ### Nunca usou um terminal?
 
@@ -63,10 +67,24 @@ cp -r fail_closed ~/my-project/
 | Trava | Ela para a execução quando |
 |---|---|
 | `read_switch(path)` | o arquivo do botão está vazio, diz `0` ou diz algo que ela não conhece. Sem arquivo, é uma simulação. `3` quer dizer 3 ações no máximo. `live` quer dizer sem teto. |
-| `AuditLog(path)` | a linha não pode ser escrita antes da ação. `pending()` lista cada ação que ficou sem resultado. |
+| `AuditLog(path)` | a linha não pode ser escrita antes da ação. `pending()` lista cada ação que ficou sem resultado, e cada linha do registro que uma queda cortou. |
 | `check_plan_agreement(plan, path)` | o plano não é o plano que você revisou, ou não existe plano revisado. |
 | `check_moves(changes, ...)` | um valor se move demais, linhas demais mudam, ou um valor está faltando ou é zero. |
-| `exit_if_mirror(what)` | um arquivo com o nome `MIRROR` marca esta cópia do projeto. Vale também para os worktrees do git. |
+| `exit_if_mirror(what)` | um arquivo com o nome `MIRROR` marca esta cópia do projeto, ou a trava não consegue verificar a pasta. Vale também para os worktrees do git. |
+
+Uma pessoa cria os dois arquivos, na pasta do projeto. Estes comandos funcionam no PowerShell, no macOS e no Linux:
+
+| Comando | O que ele faz |
+|---|---|
+| `echo 3 > SWITCH` | A próxima execução é real, com 3 ações no máximo. |
+| `echo live > SWITCH` | A próxima execução é real, sem teto. |
+| `rm SWITCH` | A próxima execução é uma simulação. Uma execução em andamento para antes da próxima ação. |
+| `echo mirror > MIRROR` | Esta cópia nunca roda o agente. Faça isso em cada segunda cópia. |
+| `python -c "import fail_closed; print(fail_closed.is_mirror())"` | Mostra `True` em uma cópia marcada. Confira cada cópia uma vez. |
+
+O Bloco de Notas pode colocar `.txt` no nome, e o Windows esconde isso. `MIRROR.txt` marca a cópia do mesmo jeito. `SWITCH.txt` não é o botão: a execução continua sendo uma simulação.
+
+Depois de uma execução que parou no teto, os preços antigos já não são os que você revisou. O resto precisa de um plano novo e de uma revisão nova. Antes disso, a conferência do plano recusa.
 
 Este é um agente completo. Você escreve as três funções com "your" no comentário: a sua regra, a sua ação e a sua leitura de volta.
 
@@ -88,7 +106,11 @@ def live_run():
     plan = compute_plan()
     check_moves(plan, max_move_pct=30, max_changed_share=0.5)
     check_plan_agreement(plan, "reviewed_plan.json")
-    for done, row in enumerate([row for row in plan if row["old"] != row["new"]]):
+    moves = [row for row in plan if row["old"] != row["new"]]
+    if not read_switch("SWITCH").live:
+        print(f"Simulation, no switch file. Prices that would change: {len(moves)}")
+        return
+    for done, row in enumerate(moves):
         switch = read_switch("SWITCH")          # read it again before each action
         if not switch.live or (switch.cap is not None and done >= switch.cap):
             break
@@ -102,7 +124,7 @@ def live_run():
 
 O registro fica em `audit.jsonl` e o plano fica em `reviewed_plan.json`, na pasta em que você inicia o agente. O método, passo a passo, está em [docs/guardrails.md](docs/guardrails.md) (em inglês).
 
-Para rodar os testes: `python -m unittest discover tests`. Eles passam no Windows e no Linux. Eu não rodei no macOS.
+Para rodar os testes: `python -m unittest discover tests`. Eles passam no Windows com Python 3.12. Uma versão anterior do código também passou no Linux com Python 3.14. Eu não rodei no macOS, nem com Python 3.10, 3.11 e 3.13.
 
 ## O que ele não faz
 
@@ -111,11 +133,13 @@ Para rodar os testes: `python -m unittest discover tests`. Eles passam no Window
 - Ele não prova que uma pessoa leu o plano. Ele prova que o plano é o mesmo.
 - Ele não desfaz uma ação. Ele mostra qual ação você precisa olhar.
 - Ele não impede duas execuções que começam juntas. O registro aceita um escritor por vez, mas o seu agendador precisa iniciar uma execução por vez.
+- Ele não percebe que um registro foi apagado, foi cortado para 0 bytes ou perdeu as últimas linhas completas. O registro fica parecendo um registro mais curto. Guarde uma cópia em outro lugar.
+- Ele não vê como cópia um repositório git separado dentro de uma cópia marcada, nem uma pasta que um link ou uma junção leva para fora dela. Coloque um arquivo `MIRROR` lá também.
 - Ele não segue um worktree quando a pasta do git da cópia principal tem outro nome que não `.git`. Coloque um arquivo `MIRROR` nesse worktree também.
 
 ## Como funciona
 
-Cada trava falha fechada: quando não dá para saber, ela para. Um arquivo do botão que não pode ser lido é um erro, não um "não". Um preço que não pôde ser lido é um valor que falta, não um zero. A linha do registro está no disco antes de a ação começar. Se o programa para no meio, o registro mostra uma intenção sem resultado, e a próxima execução pode se recusar a começar.
+Cada trava falha fechada: quando não dá para saber, ela para. Um arquivo do botão que não pode ser lido para a execução com um erro. Um preço que não pôde ser lido é um valor que falta, não um zero. A linha do registro está no disco antes de a ação começar. Se o programa para no meio, o registro mostra uma intenção sem resultado, e a próxima execução pode se recusar a começar.
 
 ## Créditos e licença
 

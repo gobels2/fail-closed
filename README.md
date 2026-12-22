@@ -36,11 +36,15 @@ python demo/run_demo.py
 
 It worked when the window shows six scenes, and each scene ends with the number of prices that changed. On macOS and Linux, write `python3` in place of `python`.
 
-Then copy the folder `fail_closed` into your project. That is the whole installation:
+Then copy the folder `fail_closed` into your project. In both lines, replace `~/my-project` with the folder of your project. That folder must exist before you start.
 
 ```
-cp -r fail_closed ~/my-project/
+cp -r fail_closed ~/my-project
+cd ~/my-project
+python -c "import fail_closed; print(fail_closed.__file__)"
 ```
+
+It worked when the last line shows a path that ends with `fail_closed` and `__init__.py`, inside your project. If it shows `ModuleNotFoundError`, the project folder did not exist or has another name.
 
 ### Never used a terminal?
 
@@ -63,10 +67,24 @@ cp -r fail_closed ~/my-project/
 | Guard | It stops the run when |
 |---|---|
 | `read_switch(path)` | the switch file is empty, says `0`, or says something that it does not know. No file means a simulation. `3` means 3 actions at most. `live` means no cap. |
-| `AuditLog(path)` | the line cannot be written before the action. `pending()` lists each action that has no result. |
+| `AuditLog(path)` | the line cannot be written before the action. `pending()` lists each action that has no result, and each log line that a crash cut. |
 | `check_plan_agreement(plan, path)` | the plan is not the plan that you reviewed, or there is no reviewed plan. |
 | `check_moves(changes, ...)` | one value moves too far, too many rows change, or a value is missing or zero. |
-| `exit_if_mirror(what)` | a file named `MIRROR` marks this copy of the project. It covers linked git worktrees too. |
+| `exit_if_mirror(what)` | a file named `MIRROR` marks this copy of the project, or the guard cannot check the folder. It covers linked git worktrees too. |
+
+A person makes the two files, in the folder of the project. These commands work in PowerShell and on macOS and Linux:
+
+| Command | What it does |
+|---|---|
+| `echo 3 > SWITCH` | The next run is live, with 3 actions at most. |
+| `echo live > SWITCH` | The next run is live, with no cap. |
+| `rm SWITCH` | The next run is a simulation. A run in progress stops before its next action. |
+| `echo mirror > MIRROR` | This copy never runs the agent. Do this in each second copy. |
+| `python -c "import fail_closed; print(fail_closed.is_mirror())"` | Shows `True` in a marked copy. Check each copy one time. |
+
+Notepad can add `.txt` to a name, and Windows hides it. `MIRROR.txt` still marks a copy. `SWITCH.txt` is not the switch: the run stays a simulation.
+
+After a run that stopped at its cap, the old prices are no longer the reviewed ones. The rest needs a new plan and a new review. The gate refuses it before that.
 
 This is a complete agent. You write the three functions with "your" in the comment:
 
@@ -88,7 +106,11 @@ def live_run():
     plan = compute_plan()
     check_moves(plan, max_move_pct=30, max_changed_share=0.5)
     check_plan_agreement(plan, "reviewed_plan.json")
-    for done, row in enumerate([row for row in plan if row["old"] != row["new"]]):
+    moves = [row for row in plan if row["old"] != row["new"]]
+    if not read_switch("SWITCH").live:
+        print(f"Simulation, no switch file. Prices that would change: {len(moves)}")
+        return
+    for done, row in enumerate(moves):
         switch = read_switch("SWITCH")          # read it again before each action
         if not switch.live or (switch.cap is not None and done >= switch.cap):
             break
@@ -102,7 +124,7 @@ def live_run():
 
 The log goes to `audit.jsonl` and the plan goes to `reviewed_plan.json`, in the folder where you start the agent. The method, step by step, is in [docs/guardrails.md](docs/guardrails.md).
 
-To run the tests: `python -m unittest discover tests`. They pass on Windows and on Linux. I have not run them on macOS.
+To run the tests: `python -m unittest discover tests`. They pass on Windows with Python 3.12. An earlier version of the code also passed on Linux with Python 3.14. I have not run them on macOS, or with Python 3.10, 3.11 and 3.13.
 
 ## What it does not do
 
@@ -111,11 +133,13 @@ To run the tests: `python -m unittest discover tests`. They pass on Windows and 
 - It does not prove that a person read the plan. It proves that the plan is the same one.
 - It does not undo an action. It tells you which action to look at.
 - It does not stop two runs that start together. The log accepts one writer at a time, but your scheduler must start one run at a time.
+- It does not see that a log was deleted, was cut to 0 bytes, or lost its last complete lines. The log then looks like a shorter log. Keep a copy of it in another place.
+- It does not see a separate git repository inside a mirror as a mirror, or a folder that a link or a junction takes out of the mirror. Put a `MIRROR` file there too.
 - It does not follow a worktree when the git folder of the main checkout has another name than `.git`. Put a `MIRROR` file in that worktree too.
 
 ## How it works
 
-Each guard fails closed: when it cannot tell, it stops. A switch file that cannot be read is an error, not a "no". A price that could not be read is a missing value, not a zero. A log line is on disk before the action starts. If the program stops in the middle, the log shows an intent with no outcome, and the next run can refuse to start.
+Each guard fails closed: when it cannot tell, it stops. A switch file that cannot be read stops the run with an error. A price that could not be read is a missing value, not a zero. A log line is on disk before the action starts. If the program stops in the middle, the log shows an intent with no outcome, and the next run can refuse to start.
 
 ## Credits and licence
 

@@ -116,6 +116,18 @@ class AuditLogTest(unittest.TestCase):
                     self.log.outcome(intent_id, ok=unclear)
         self.assertEqual(len(self.log.pending()), 1)
 
+    def test_outcome_for_an_id_that_no_intent_has_raises(self):
+        with self.assertRaises(ValueError):
+            self.log.outcome("no such id", ok=True)
+        self.log.intent("set_price")
+        size = self.path.stat().st_size
+        for unknown in ("no such id", "", None):
+            with self.subTest(intent_id=unknown):
+                with self.assertRaises(ValueError):
+                    self.log.outcome(unknown, ok=True)
+        self.assertEqual(self.path.stat().st_size, size)
+        self.assertEqual(len(self.log.pending()), 1)
+
     # reading a damaged file
 
     def test_torn_last_line_is_skipped_and_corrupt_middle_line_raises(self):
@@ -152,7 +164,38 @@ class AuditLogTest(unittest.TestCase):
         records = read_log(self.path)
         self.assertEqual([r["type"] for r in records], ["intent", "torn", "intent"])
         self.assertIn(first[:5], records[1]["text"])
-        self.assertEqual([r["product"] for r in self.log.pending()], ["P-01", "P-02"])
+        self.assertEqual([r["type"] for r in self.log.pending()], ["intent", "torn", "intent"])
+
+    def test_intent_that_lost_its_end_is_still_pending(self):
+        self.log.intent("set_price", product="P-01")
+        self.path.write_bytes(self.path.read_bytes()[:-2])      # the last "}" and the newline
+        self.assertEqual(read_log(self.path), [])
+        before = self.log.pending()
+        self.assertEqual([r["type"] for r in before], ["torn"])
+        self.assertIn("P-01", before[0]["text"])
+
+        second = self.log.intent("set_price", product="P-02")   # this write closes the cut line
+        self.log.outcome(second, ok=True)
+        after = self.log.pending()
+        self.assertEqual([(r["type"], r["id"]) for r in after], [("torn", before[0]["id"])])
+
+    def test_a_person_can_settle_a_cut_line(self):
+        self.add_raw(b'{"type": "intent", "id": "ab')
+        cut = self.log.pending()[0]
+        self.log.outcome(cut["id"], ok=False, note="checked by hand")
+        self.assertEqual(self.log.pending(), [])
+        self.assertEqual([r["type"] for r in read_log(self.path)], ["torn", "outcome"])
+
+    def test_record_of_an_unknown_kind_makes_pending_raise(self):
+        intent = b'{"type": "intent", "id": "a", "action": "x"}'
+        for line in (b"{}", b'{"type": "Intent", "id": "a"}', b'{"type": null}', b'{"type": ["intent"]}',
+                     b'{"type": "intent"}', b'{"type": "intent", "id": 7}', b'{"type": "torn"}',
+                     b'{"type": "outcome"}'):
+            for data in (line + b"\n" + intent + b"\n", intent + b"\n" + line):
+                with self.subTest(data=data):
+                    self.path.write_bytes(data)
+                    with self.assertRaises(LogCorrupt):
+                        self.log.pending()
 
     def test_log_that_cannot_be_read_raises(self):
         self.path.mkdir()

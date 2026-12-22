@@ -10,7 +10,7 @@ sys.path.insert(0, str(ROOT / "demo"))
 
 import reprice_agent as agent
 import run_demo
-from fail_closed import read_log
+from fail_closed import PlanMismatch, read_log
 
 
 class DemoOutputTest(unittest.TestCase):
@@ -36,6 +36,7 @@ class DemoOutputTest(unittest.TestCase):
 
     def test_scene_3_cap_of_three(self):
         self.assertIn("STOPPED by the switch: the cap is 3", self.scenes[2])
+        self.assertIn("prices left: 1. They need a new plan and a new review", self.scenes[2])
         self.assertIn("prices changed in the shop: 3", self.scenes[2])
         order = [line.split()[1] for line in self.scenes[2].splitlines() if line.startswith("  log ")]
         self.assertEqual(order, ["intent", "outcome"] * 3)
@@ -73,6 +74,22 @@ class AgentTest(unittest.TestCase):
         (self.folder / "SWITCH").write_text("live")
         self.assertEqual(agent.apply_plan(self.folder, say=lambda line: None), 4)
         self.assertEqual(self.prices(), [row["new"] for row in plan])
+
+    def test_the_rest_after_a_cap_needs_a_new_plan(self):
+        agent.make_plan(self.folder)
+        (self.folder / "SWITCH").write_text("3")
+        self.assertEqual(agent.apply_plan(self.folder, say=lambda line: None), 3)
+        with self.assertRaises(PlanMismatch):
+            agent.apply_plan(self.folder, say=lambda line: None)
+        agent.make_plan(self.folder)
+        self.assertEqual(agent.apply_plan(self.folder, say=lambda line: None), 1)
+
+    def test_a_log_line_that_was_cut_stops_the_next_run(self):
+        agent.make_plan(self.folder)
+        (self.folder / "SWITCH").write_text("live")
+        (self.folder / "audit.jsonl").write_bytes(b'{"type": "intent", "id": "ab')
+        with self.assertRaisesRegex(agent.Stopped, "1 log line that was cut"):
+            agent.apply_plan(self.folder, say=lambda line: None)
 
     def test_switch_removed_during_the_run_stops_the_next_change(self):
         agent.make_plan(self.folder)

@@ -66,6 +66,14 @@ class PlanGateTest(unittest.TestCase):
                 with self.assertRaises(PlanMismatch):
                     check_plan_agreement([], self.path)
 
+    def test_reviewed_file_with_a_repeated_key_is_refused(self):
+        # A person reads the first value and JSON keeps the last one.
+        write_reviewed_plan(plan(), self.path)
+        text = self.path.read_text(encoding="utf-8")
+        self.path.write_text(text.replace('"new": 110.0', '"new": 101.0, "new": 110.0'), encoding="utf-8")
+        with self.assertRaisesRegex(PlanMismatch, "damaged"):
+            check_plan_agreement(plan(), self.path)
+
     def test_folder_in_place_of_the_file_is_refused(self):
         self.path.mkdir()
         with self.assertRaises(PlanMismatch):

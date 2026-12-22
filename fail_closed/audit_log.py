@@ -4,8 +4,10 @@
     ...the action...
     log.outcome(intent_id, ok=True)
 
-An intent with no outcome is an action that nobody can vouch for. pending() lists them.
+An intent with no outcome is an action that nobody can vouch for. pending() lists them. A line that a crash
+cut can hide an intent, so pending() lists it too, with the type "torn".
 """
+import hashlib
 import json
 import os
 import time
@@ -23,8 +25,11 @@ except ImportError:
 LOCK_WAIT_SECONDS = 10.0
 
 
+ID_FIELD = {"intent": "id", "outcome": "intent_id", "torn": "id"}
+
+
 class LogCorrupt(ValueError):
-    """A complete line of the log is not a JSON object, so the log cannot answer what is pending."""
+    """The log has a line that this library did not write, so it cannot answer what is pending."""
 
 
 class AuditLog:
@@ -41,16 +46,31 @@ class AuditLog:
         """Write what happened. ok=False means that you know the action did not happen.
 
         If you do not know, write no outcome. The intent stays pending, and the next run can stop on it.
+        After a person looked at a torn line, its id settles it in the same way.
         """
         if not isinstance(ok, bool):
             raise TypeError(f"ok must be True or False, not {ok!r}")
+        if intent_id not in [r["id"] for r in self._records() if r["type"] != "outcome"]:
+            raise ValueError(f"no intent in the log has the id {intent_id!r}")
         self._append({"type": "outcome", "intent_id": intent_id, "at": _now(), "ok": ok}, fields)
 
     def pending(self) -> list[dict]:
-        """The intents that have no outcome, oldest first."""
-        records = read_log(self.path)
-        settled = {r.get("intent_id") for r in records if r.get("type") == "outcome"}
-        return [r for r in records if r.get("type") == "intent" and r.get("id") not in settled]
+        """The intents and the torn lines that have no outcome, oldest first.
+
+        A torn line is {"type": "torn", "id": ..., "text": <what is left of the line>}. A record of an
+        unknown type, or one with no id, raises LogCorrupt.
+        """
+        records = self._records()
+        settled = {r["intent_id"] for r in records if r["type"] == "outcome"}
+        return [r for r in records if r["type"] != "outcome" and r["id"] not in settled]
+
+    def _records(self) -> list[dict]:
+        records, torn = _read(self.path)
+        for number, record in enumerate(records, 1):
+            kind = record.get("type")
+            if not isinstance(kind, str) or not isinstance(record.get(ID_FIELD.get(kind)), str):
+                raise LogCorrupt(f"line {number} of {str(self.path)!r} is not an intent, an outcome or a torn line")
+        return records + torn
 
     def _append(self, record: dict, fields: dict) -> None:
         taken = sorted(record.keys() & fields.keys())
@@ -72,11 +92,17 @@ def read_log(path) -> list[dict]:
     """Every record, oldest first. No file means no record.
 
     A last line that a crash cut is skipped. Any other line that is not a JSON object raises LogCorrupt.
+    To decide if a run can start, use AuditLog.pending(): it does not skip the cut line.
     """
+    return _read(path)[0]
+
+
+def _read(path) -> tuple[list[dict], list[dict]]:
+    """The records, and the cut last line as a list of 0 or 1 torn records."""
     try:
         data = Path(path).read_bytes()
     except FileNotFoundError:
-        return []
+        return [], []
     *complete, tail = data.split(b"\n")
     records = []
     for number, line in enumerate(complete, 1):
@@ -84,8 +110,18 @@ def read_log(path) -> list[dict]:
         if record is None:
             raise LogCorrupt(f"line {number} of {str(path)!r} is not a JSON object")
         records.append(record)
+    if not tail:
+        return records, []
     last = _to_record(tail)
-    return records if last is None else records + [last]
+    if last is not None:                            # only the newline is missing
+        return records + [last], []
+    return records, [_torn_record(len(data) - len(tail), tail)]
+
+
+def _torn_record(start: int, tail: bytes) -> dict:
+    """The id comes from the place and the bytes, so it is the same before and after the repair."""
+    torn_id = hashlib.sha256(b"%d:" % start + tail).hexdigest()[:32]
+    return {"type": "torn", "id": torn_id, "text": tail.decode("utf-8", "replace")}
 
 
 def _now() -> str:
@@ -121,7 +157,7 @@ def _close_torn_line(handle) -> bytes:
     if _to_record(tail) is not None:                # only the newline is missing
         return b"\n"
     handle.truncate(start)
-    return _to_line({"type": "torn", "at": _now(), "text": tail.decode("utf-8", "replace")})
+    return _to_line({**_torn_record(start, tail), "at": _now()})
 
 
 @contextmanager

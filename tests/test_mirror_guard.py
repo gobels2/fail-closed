@@ -87,8 +87,47 @@ class MirrorGuardTest(unittest.TestCase):
         self.assertTrue(is_mirror(tree))
 
     def test_folder_that_cannot_be_checked_counts_as_a_mirror(self):
-        with mock.patch.object(mirror_guard.os, "lstat", side_effect=PermissionError("denied")):
+        with mock.patch.object(mirror_guard.os, "listdir", side_effect=PermissionError("denied")):
             self.assertTrue(is_mirror(self.main))
+
+    def test_start_that_does_not_exist_counts_as_a_mirror(self):
+        self.assertFalse(is_mirror(self.main))
+        for start in (self.base / "mian", self.main / "src" / "jbos", f"{self.base}/%USERPROFILE%/main", ""):
+            with self.subTest(start=str(start)):
+                self.assertTrue(is_mirror(start))
+
+    def test_home_sign_is_not_expanded_and_counts_as_a_mirror(self):
+        with mock.patch.dict(os.environ, {"HOME": str(self.base), "USERPROFILE": str(self.base)}):
+            self.assertFalse(is_mirror(os.path.expanduser("~/main")))
+            self.assertTrue(is_mirror("~/main"))
+
+    def test_exit_if_mirror_says_that_the_start_does_not_exist(self):
+        errors = io.StringIO()
+        with contextlib.redirect_stderr(errors), self.assertRaises(SystemExit) as caught:
+            exit_if_mirror("the price job", start=self.base / "mian")
+        self.assertEqual(caught.exception.code, 3)
+        self.assertIn("cannot check", errors.getvalue())
+        self.assertIn("mian", errors.getvalue())
+
+    def test_marker_with_an_extension_counts(self):
+        # Notepad adds .txt to the name, and the Windows Explorer does not show it.
+        for name in ("MIRROR.txt", "mirror.txt", "MIRROR.md"):
+            with self.subTest(name=name):
+                self.mark(self.main, name)
+                self.assertTrue(is_mirror(self.deep))
+                self.assertTrue(is_mirror(self.worktree("../main/.git/worktrees/x")))
+                (self.main / name).unlink()
+                self.assertFalse(is_mirror(self.deep))
+
+    def test_name_that_only_starts_like_the_marker_does_not_count(self):
+        self.mark(self.main, "MIRRORS")
+        self.mark(self.main, "MIRROR_notes.txt")
+        self.assertFalse(is_mirror(self.main))
+
+    def test_marker_that_is_not_a_plain_name_counts_as_a_mirror(self):
+        for marker in ("", "ops/MIRROR", "ops\\MIRROR"):
+            with self.subTest(marker=marker):
+                self.assertTrue(is_mirror(self.main, marker=marker))
 
     def test_default_start_checks_the_working_folder_and_the_library_folder(self):
         before = os.getcwd()

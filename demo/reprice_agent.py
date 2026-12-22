@@ -38,7 +38,9 @@ def apply_plan(folder, write=None, say=print) -> int:
 
     log = AuditLog(folder / "audit.jsonl")
     if waiting := log.pending():
-        raise Stopped(f"{len(waiting)} pending intent{'s' if len(waiting) > 1 else ''}. The last run did not say how it ended")
+        cut = sum(record["type"] == "torn" for record in waiting)
+        found = f"{len(waiting) - cut} pending intent" + (f" and {cut} log line that was cut" if cut else "")
+        raise Stopped(f"{found}. The last run did not say how it ended")
 
     plan = compute_plan(folder)
     check_plan_agreement(plan, folder / "reviewed_plan.json")
@@ -56,7 +58,8 @@ def apply_plan(folder, write=None, say=print) -> int:
             say("STOPPED by the switch: a person removed it")
             return done
         if switch.cap is not None and done >= switch.cap:
-            say(f"STOPPED by the switch: the cap is {switch.cap}, prices left for later: {len(moves) - done}")
+            say(f"STOPPED by the switch: the cap is {switch.cap}")
+            say(f"prices left: {len(moves) - done}. They need a new plan and a new review")
             return done
         change_price(folder, log, row, write)
         say(f"changed {row['id']}: {row['old']:.2f} to {row['new']:.2f}")

@@ -5,8 +5,8 @@ other action that is hard to take back.
 
 > The AI does not decide. The rule decides. Nothing goes live without a limit, a log and an off switch.
 
-The word for all of it is "fail closed". When a guard cannot tell, it stops. A file that cannot be read,
-a value that is missing and a state that nobody expected all count as "no".
+The word for all of it is "fail closed". When a guard cannot tell, it stops the run. A file that cannot
+be read, a value that is missing and a state that nobody expected each stop it.
 
 ## 1. Check the place
 
@@ -14,6 +14,8 @@ A project often has a second copy: a laptop, a backup, a worktree. The copy has 
 An agent that starts there does the live work twice, or does it with yesterday's numbers.
 
 Put a marker file named `MIRROR` in each second copy. The agent looks for it first.
+Make it with `echo mirror > MIRROR` and check it with `python -c "import fail_closed; print(fail_closed.is_mirror())"`.
+A name such as `MIRROR.txt` counts too, because Notepad can add `.txt` and Windows hides it.
 
 Guard: `exit_if_mirror()`
 
@@ -66,7 +68,8 @@ The off switch is a file, because everybody knows how to delete a file. A person
 | says `live` | is live, with no cap |
 | says anything else | does not start |
 
-Start with a small cap. Look at the result. Then raise the number.
+Start with a small cap. Look at the result. Then raise the number. The prices that the cap left for later need a new
+plan and a new review, because the old values are no longer the reviewed ones.
 
 Read the switch again before each action. A person who deletes the file then stops a run that is in progress.
 
@@ -105,11 +108,14 @@ from fail_closed import AuditLog
 
 log = AuditLog("audit.jsonl")
 for record in log.pending():
-    print(record["id"], record["at"], record["action"])
+    print(record)
 
 # after a person looked at the real state:
 log.outcome("the id of the intent", ok=True, note="checked by hand")
 ```
+
+A line that a crash cut is in the list too, with the type `torn` and the text that is left of it. It may be an intent,
+so treat it as one: look at the real state, then settle its id with an outcome.
 
 Guard: `AuditLog.pending()`
 

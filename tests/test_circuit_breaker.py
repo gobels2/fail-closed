@@ -1,5 +1,5 @@
 import unittest
-from decimal import Decimal
+from decimal import Decimal, localcontext
 
 from fail_closed import CircuitBreakerTripped, check_moves
 
@@ -30,6 +30,13 @@ class CircuitBreakerTest(unittest.TestCase):
     def test_a_move_equal_to_the_limit_passes(self):
         # In binary floats, 0.10 to 0.13 measures a little more than 30%.
         self.assertIsNone(check_moves(rows((0.10, 0.13)), max_move_pct=30, max_changed_share=1.0))
+
+    def test_the_decimal_settings_of_the_caller_do_not_matter(self):
+        with localcontext() as context:
+            context.prec = 2
+            self.assertIn("30.4%", self.trip(rows((100.0, 130.4)))[0])
+            changes = rows(*[(100.0, 101.0)] * 503, *[(100.0, 100.0)] * 497)
+            self.assertIn("503 of 1000", self.trip(changes, max_changed_share=0.502)[0])
 
     def test_too_many_changes_trip(self):
         changes = rows(*[(100.0, 101.0)] * 9, (100.0, 100.0))

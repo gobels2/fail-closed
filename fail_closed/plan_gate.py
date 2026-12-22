@@ -43,7 +43,7 @@ def check_plan_agreement(plan: list[dict], path) -> None:
     except (OSError, ValueError) as error:
         raise PlanMismatch(f"cannot read the reviewed plan {str(path)!r}: {error}") from error
     try:
-        stored = json.loads(text)
+        stored = json.loads(text, object_pairs_hook=_no_repeated_key)
         reviewed, digest = stored["plan"], stored["digest"]
         intact = isinstance(reviewed, list) and plan_digest(reviewed) == digest
     except (ValueError, TypeError, KeyError, RecursionError) as error:
@@ -52,6 +52,13 @@ def check_plan_agreement(plan: list[dict], path) -> None:
         raise PlanMismatch(f"the reviewed plan {str(path)!r} changed after it was written")
     if plan_digest(plan) != digest:
         raise PlanMismatch("the plan changed after the review: " + _differences(reviewed, plan))
+
+
+def _no_repeated_key(pairs: list[tuple]) -> dict:
+    """JSON keeps the last of two equal keys. The person who read the file may have seen the first."""
+    if len(dict(pairs)) != len(pairs):
+        raise ValueError("a key is there two times")
+    return dict(pairs)
 
 
 def _differences(reviewed: list, plan: list) -> str:

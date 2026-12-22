@@ -14,6 +14,8 @@ EXIT_CODE = 3
 def is_mirror(start=None, marker: str = "MIRROR") -> bool:
     """True when `start` is in a marked copy, and also when the guard cannot tell.
 
+    A `start` that does not exist is a case of "cannot tell". The guard does not expand "~" or "%NAME%".
+
     Without `start`, it checks the working folder and the folder of this library. A scheduler can start
     a job in any folder, so the working folder alone is not enough.
     """
@@ -32,6 +34,8 @@ def _why_mirror(start, marker: str) -> str | None:
     starts = [os.getcwd(), os.path.dirname(os.path.abspath(__file__))] if start is None else [start]
     for place in starts:
         try:
+            if place == "":
+                raise ValueError("the start is empty")
             why = _check(Path(place).resolve(), marker)
         except (OSError, ValueError) as error:
             why = f"the guard cannot check it ({error})"
@@ -42,16 +46,30 @@ def _why_mirror(start, marker: str) -> str | None:
 
 def _check(start: Path, marker: str) -> str | None:
     """Go up from `start` to the root of its checkout, and look for the marker on the way."""
-    for folder in (start, *start.parents):
-        if _exists(folder / marker):
-            return f"{marker} is in {folder}"
+    if not marker or "/" in marker or "\\" in marker:
+        raise ValueError(f"the marker {marker!r} is not a file name")
+    os.stat(start)                                  # a start that does not exist raises here
+    for folder in (start, *start.parents) if start.is_dir() else start.parents:
+        found = _marker_in(folder, marker)
+        if found:
+            return f"{found} is in {folder}"
         link = folder / ".git"
         if link.is_dir():
             return None
-        if _exists(link):
+        if ".git" in os.listdir(folder):
             main = _main_checkout(link)
             if main is not None:
-                return f"{marker} is in {main}" if _exists(main / marker) else None
+                found = _marker_in(main, marker)
+                return f"{found} is in {main}" if found else None
+    return None
+
+
+def _marker_in(folder: Path, marker: str) -> str | None:
+    """The entry named MIRROR or MIRROR.something, in any case. Windows editors add a hidden ".txt"."""
+    wanted = marker.casefold()
+    for name in os.listdir(folder):
+        if name.casefold() == wanted or name.casefold().startswith(wanted + "."):
+            return name
     return None
 
 
@@ -71,12 +89,3 @@ def _main_checkout(link: Path) -> Path | None:
                 raise ValueError(f"{link} points to {part}, which is not there")
             return part.parent
     return None
-
-
-def _exists(path: Path) -> bool:
-    """Unlike Path.exists(), an error that is not "no such file" is never a "no"."""
-    try:
-        os.lstat(path)
-    except (FileNotFoundError, NotADirectoryError):
-        return False
-    return True
