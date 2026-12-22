@@ -82,7 +82,7 @@ Uma pessoa cria os dois arquivos, na pasta do projeto. Estes comandos funcionam 
 | `echo mirror > MIRROR` | Esta cópia nunca roda o agente. Faça isso em cada segunda cópia. |
 | `python -c "import fail_closed; print(fail_closed.is_mirror())"` | Mostra `True` em uma cópia marcada. Confira cada cópia uma vez. |
 
-O Bloco de Notas pode colocar `.txt` no nome, e o Windows esconde isso. `MIRROR.txt` marca a cópia do mesmo jeito. `SWITCH.txt` não é o botão: a execução continua sendo uma simulação.
+O Bloco de Notas pode colocar `.txt` no nome, e o Windows esconde isso. O marcador é `MIRROR` ou `MIRROR.txt`, em maiúsculas ou não, e nenhum outro nome. `SWITCH.txt` não é o botão: a execução continua sendo uma simulação.
 
 Depois de uma execução que parou no teto, os preços antigos já não são os que você revisou. O resto precisa de um plano novo e de uma revisão nova. Antes disso, a conferência do plano recusa.
 
@@ -134,6 +134,7 @@ Para rodar os testes: `python -m unittest discover tests`. Eles passam no Window
 - Ele não desfaz uma ação. Ele mostra qual ação você precisa olhar.
 - Ele não impede duas execuções que começam juntas. O registro aceita um escritor por vez, mas o seu agendador precisa iniciar uma execução por vez.
 - Ele não percebe que um registro foi apagado, foi cortado para 0 bytes ou perdeu as últimas linhas completas. O registro fica parecendo um registro mais curto. Guarde uma cópia em outro lugar.
+- Ele não mantém o registro curto. Cada `outcome()` lê o registro inteiro, então o custo cresce com ele. Comece um arquivo de registro novo a cada execução ou a cada dia, mas só quando o `pending()` do antigo estiver vazio. Um registro novo não conhece as intenções abertas do antigo.
 - Ele não vê como cópia um repositório git separado dentro de uma cópia marcada, nem uma pasta que um link ou uma junção leva para fora dela. Coloque um arquivo `MIRROR` lá também.
 - Ele não segue um worktree quando a pasta do git da cópia principal tem outro nome que não `.git`. Coloque um arquivo `MIRROR` nesse worktree também.
 

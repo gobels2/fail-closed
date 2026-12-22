@@ -82,7 +82,7 @@ A person makes the two files, in the folder of the project. These commands work 
 | `echo mirror > MIRROR` | This copy never runs the agent. Do this in each second copy. |
 | `python -c "import fail_closed; print(fail_closed.is_mirror())"` | Shows `True` in a marked copy. Check each copy one time. |
 
-Notepad can add `.txt` to a name, and Windows hides it. `MIRROR.txt` still marks a copy. `SWITCH.txt` is not the switch: the run stays a simulation.
+Notepad can add `.txt` to a name, and Windows hides it. The marker is `MIRROR` or `MIRROR.txt`, in capitals or not, and no other name. `SWITCH.txt` is not the switch: the run stays a simulation.
 
 After a run that stopped at its cap, the old prices are no longer the reviewed ones. The rest needs a new plan and a new review. The gate refuses it before that.
 
@@ -134,6 +134,7 @@ To run the tests: `python -m unittest discover tests`. They pass on Windows with
 - It does not undo an action. It tells you which action to look at.
 - It does not stop two runs that start together. The log accepts one writer at a time, but your scheduler must start one run at a time.
 - It does not see that a log was deleted, was cut to 0 bytes, or lost its last complete lines. The log then looks like a shorter log. Keep a copy of it in another place.
+- It does not keep the log short. Each `outcome()` reads the whole log, so the cost grows with it. Start a new log file for each run or each day, but only when `pending()` of the old log is empty. A new log does not know the open intents of the old one.
 - It does not see a separate git repository inside a mirror as a mirror, or a folder that a link or a junction takes out of the mirror. Put a `MIRROR` file there too.
 - It does not follow a worktree when the git folder of the main checkout has another name than `.git`. Put a `MIRROR` file in that worktree too.
 

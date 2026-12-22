@@ -109,9 +109,9 @@ class MirrorGuardTest(unittest.TestCase):
         self.assertIn("cannot check", errors.getvalue())
         self.assertIn("mian", errors.getvalue())
 
-    def test_marker_with_an_extension_counts(self):
+    def test_names_that_are_a_marker(self):
         # Notepad adds .txt to the name, and the Windows Explorer does not show it.
-        for name in ("MIRROR.txt", "mirror.txt", "MIRROR.md"):
+        for name in ("MIRROR", "mirror", "MIRROR.txt", "mirror.txt"):
             with self.subTest(name=name):
                 self.mark(self.main, name)
                 self.assertTrue(is_mirror(self.deep))
@@ -119,10 +119,13 @@ class MirrorGuardTest(unittest.TestCase):
                 (self.main / name).unlink()
                 self.assertFalse(is_mirror(self.deep))
 
-    def test_name_that_only_starts_like_the_marker_does_not_count(self):
-        self.mark(self.main, "MIRRORS")
-        self.mark(self.main, "MIRROR_notes.txt")
-        self.assertFalse(is_mirror(self.main))
+    def test_names_that_are_not_a_marker(self):
+        for name in ("mirror.py", "mirror.md", "mirrors", "MIRROR.txt.bak"):
+            with self.subTest(name=name):
+                self.mark(self.main, name)
+                self.assertFalse(is_mirror(self.deep))
+        (self.main / "mirror-tools").mkdir()
+        self.assertFalse(is_mirror(self.deep))
 
     def test_marker_that_is_not_a_plain_name_counts_as_a_mirror(self):
         for marker in ("", "ops/MIRROR", "ops\\MIRROR"):

@@ -15,7 +15,7 @@ An agent that starts there does the live work twice, or does it with yesterday's
 
 Put a marker file named `MIRROR` in each second copy. The agent looks for it first.
 Make it with `echo mirror > MIRROR` and check it with `python -c "import fail_closed; print(fail_closed.is_mirror())"`.
-A name such as `MIRROR.txt` counts too, because Notepad can add `.txt` and Windows hides it.
+The marker is `MIRROR` or `MIRROR.txt`, in capitals or not, and no other name: Notepad can add `.txt`, and Windows hides it.
 
 Guard: `exit_if_mirror()`
 

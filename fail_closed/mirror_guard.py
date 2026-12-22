@@ -65,10 +65,10 @@ def _check(start: Path, marker: str) -> str | None:
 
 
 def _marker_in(folder: Path, marker: str) -> str | None:
-    """The entry named MIRROR or MIRROR.something, in any case. Windows editors add a hidden ".txt"."""
-    wanted = marker.casefold()
+    """The entry named MIRROR or MIRROR.txt, in any case. Notepad adds ".txt", and Windows hides it."""
+    wanted = (marker.casefold(), marker.casefold() + ".txt")
     for name in os.listdir(folder):
-        if name.casefold() == wanted or name.casefold().startswith(wanted + "."):
+        if name.casefold() in wanted:
             return name
     return None
 
